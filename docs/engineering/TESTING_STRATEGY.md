@@ -1,33 +1,36 @@
 # Testing and acceptance — RentEase
 
-Proposed plan; **no tests have been executed and no acceptance passed**.
+Status: **cases defined; execution not yet recorded**. Use approved synthetic properties, tenants and signed sample PDFs. Every case needs fixture, environment, result, timestamp, reviewer and sanitized evidence.
 
-## Feature traceability
-| Test / requirement | Scenario | Expected evidence |
-|---|---|---|
-| AT-01 / F1 | Track up to 20 properties and tenants | Approved fixture exercises the workflow; operator verifies persisted result or exported artifact, correct permission and a clear error for invalid input. |
-| AT-02 / F2 | Generate monthly rent dues and receipt records | Approved fixture exercises the workflow; operator verifies persisted result or exported artifact, correct permission and a clear error for invalid input. |
-| AT-03 / F3 | Log maintenance requests with status | Approved fixture exercises the workflow; operator verifies persisted result or exported artifact, correct permission and a clear error for invalid input. |
-| AT-04 / F4 | Upload signed lease PDFs with optional provider sandbox demonstration | Approved fixture exercises the workflow; operator verifies persisted result or exported artifact, correct permission and a clear error for invalid input. |
+## Feature acceptance cases
 
-## Domain-specific review
-- Verify the exact sequence `due → reminded → paid_or_overdue → reconciled` on approved fixtures, including a rejected/failed branch; record actual transition guards in implementation tests.
-- Validate the entity relationships in ARCHITECTURE.md: deleting or editing one property cannot corrupt related lease records; archived records follow the agreed retention policy.
-- Review each product-specific constraint below with a named business owner, not only a developer:
-- UPI AutoPay and legal eSign need separate provider approval.
-- Initial MVP uses manual records.
-- Avoid storing Aadhaar data.
+| ID | Feature | Pass case | Fail case |
+|---|---|---|---|
+| RE-F1-P / RE-F1-F | Properties/tenants | **Pass:** up to 20 valid properties/tenancies save with unique active tenancy and tenant-scoped access. | **Fail:** property 21, invalid dates/rent or duplicate active tenancy is rejected with field errors; tenant cannot edit/view another tenant; anonymous/cross-business access is denied. |
+| RE-F2-P / RE-F2-F | Monthly dues/receipts | **Pass:** one due per tenancy/period is generated, manual payment is recorded/reconciled and a numbered receipt matches the approved allocation/rounding. | **Fail:** duplicate scheduler run creates no second due; invalid/duplicate payment reference or failed save leaves state unchanged; worker cannot mark paid; tenant cannot alter dues/receipts. |
+| RE-F3-P / RE-F3-F | Maintenance requests | **Pass:** a tenant creates a valid request and the manager assigns/updates status with a visible history. | **Fail:** invalid photo/status or failed save preserves safe fields; tenant cannot assign/close or view another tenant's request; cross-business access is denied. |
+| RE-F4-P / RE-F4-F | Signed lease PDFs | **Pass:** a valid PDF uploads privately to the correct tenancy and only the manager/permitted tenant can download it. | **Fail:** non-PDF/oversize/failed upload leaves no partial document; anonymous/other tenant/cross-business/public URL access is denied; no Aadhaar field is requested or stored. |
 
-## Automated checks before release
-- Unit: validation boundaries, state guards, deterministic totals/rules and timezone-sensitive dates. Financial units must survive save/read/export without a 100x error.
-- Integration: DB constraints, provider sandbox request/response mapping, denied OAuth scope, timeout/rate limit and expired credentials. No mock-only “production ready” claim.
-- Retry/concurrency: resend one input/event twice, crash after persistence and retry, then prove no duplicate irreversible action. Test concurrent requests to a scarce slot/stock/ticket when applicable.
-- Access control: anonymous user denied on private routes; user A cannot read/update user B objects; operator access cannot disclose secrets. Worker-only configuration permissions tested instead of irrelevant signup tests.
-- Abuse: oversize/malformed upload, injected HTML/script, prompt injection for AI paths, invalid webhook signature and unsafe URLs where those surfaces exist.
-- End-to-end: approved fixture through F1–F4 to final visible artifact/history; UI loading/empty/error/retry states and keyboard/mobile checks where UI exists.
+## State, scheduler and reconciliation checks
 
-## Operational acceptance
-Deploy staging, run smoke test, restore backup into isolated storage/database and verify one representative record/artifact. Validate error notifications without posting private data. Record tested provider sandbox versus production clearly, with consent for any production test transaction.
+- Verify every transition in `PILOT_SPEC.md` §"State and action rules", including reminder failure, overdue derivation, reconciliation and adjustment/reversal.
+- Run the due scheduler twice for the same period and confirm one due per tenancy; a failed run is visible and retryable.
+- Test minor-unit rent/late-fee/receipt rounding, partial/over-payment if allowed, duplicate payment references and receipt numbering.
+- Verify lease access independently of rent state and that no lease action marks rent paid or creates an eSign claim.
+
+## Security and operational checks
+
+- Tenant cannot read another tenant's property/dues/receipts/maintenance/lease; worker cannot mark paid/reconcile/publish leases; anonymous access is denied.
+- Lease PDFs are private, type/size checked and served only through authorized expiring access; logs/exports exclude tenant/payment/lease secrets and Aadhaar data.
+- Staging smoke, backup restore and one representative property/due/receipt/maintenance/lease verification are recorded before M3.
 
 ## Release gate / evidence register
-No unresolved critical/high security or data-loss defects; business owner approves F1–F4 and exclusions. Record test ID, fixture, environment, result, timestamp, sanitized screenshot/log and reviewer in the actual handover. All current results are **NOT RUN**. Numeric load/accuracy targets require agreed representative samples; no benchmark is invented here.
+
+No unresolved critical/high security, cross-tenant access, rent-reconciliation or data-loss defect is accepted. The business owner approves F1–F4, rent/receipt/maintenance/lease policy and exclusions. All current results are **NOT RUN**.
+
+| Evidence item | Required record |
+|---|---|
+| Test execution | Test ID, fixture ID, environment, result, timestamp and reviewer |
+| Rent evidence | Tenancy/period, due/receipt numbers, amount/rounding and reconciliation/adjustment result |
+| Maintenance/lease evidence | Status/assignee history, private-access result and file validation |
+| Handover | Accepted limitations, retention owner and client signatory |

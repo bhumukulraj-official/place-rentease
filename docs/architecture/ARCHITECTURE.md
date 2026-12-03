@@ -1,41 +1,50 @@
 # Architecture — RentEase
 
-Status: approved minimal design. No source code, migrations or runtime behavior is claimed to exist.
+Status: proposed minimal design for the ₹33,500 bounded pilot. No source code, migrations or runtime behavior is claimed to exist. Explicit decisions are in `ADR.md`.
 
 ## Deployment shape and modules
-**Next.js full-stack application with server-side domain modules.** Prefer one deployable business backend to keep the ₹33,500 envelope realistic. The list originally suggests: `Next.js, Node.js, Razorpay Recurring, eSign API`. Select maintained supported versions during implementation; do not freeze Next.js 14 or particular AI model names merely because the idea list mentions them.
 
-Modules: identity/configuration → property, lease, rent → provider adapters → audit/error handling. UI requests pass through server-side validation and domain permissions before database writes or provider calls. For a worker-only tool, configuration uses an operator-only file/environment, not unnecessary registration screens.
+**One Next.js full-stack application with private lease storage and a bounded due scheduler.** Modules: manager identity/properties/tenancies → rent rules/due generation → manual payment/receipt/reconciliation → maintenance requests/assignment/status → signed lease upload/private access → audit/error handling. Every mutation passes server-side validation and business/tenant-scope authorization. No UPI AutoPay, agreement generation, eSign or Aadhaar store exists.
 
-Data flow: authorized input → validation/limits → persist minimal record → apply domain logic → human review where required → authorized external action/export → persisted outcome. Slow external operations use a bounded job table/worker where necessary. Start with cron or Postgres-backed job records; add Redis/BullMQ only if workflow concurrency/retry demands justify the extra service (the workflow-builder idea may warrant it after measurement).
+Data flow: active tenancy/rent rule → scheduled due (unique tenancy + period) → optional approved reminder → operator records/reconciles manual payment → receipt. Maintenance and lease workflows are independent and tenant-scoped. Scheduler/provider failures leave visible retryable state; no payment or eSign success is fabricated.
 
-## Conceptual data model
-- `Property(ownerId,address)`
-- `Lease(propertyId,tenantId,start,end)`
-- `RentDue(leaseId,month,amountPaise,status)`
-- `Maintenance(propertyId,status)`
-- Add stable IDs, created/updated timestamps and owner/business scope to persisted entities; keep personal fields only when required.
-- Job/Event when asynchronous: id, sourceEventId (unique per provider), entityId, state, attempts, nextAttemptAt and sanitized lastError. Replaying the same event must not duplicate an external effect.
-- AuditEntry: actor, action, resource, timestamp, outcome; redact tokens and sensitive bodies.
+## Conceptual data model and access
 
-Storage proposal: **PostgreSQL for business records and job/event state**. Objects are private by default and referenced by key; downloads require authorized expiring links. DB foreign keys and indexes are to be implemented after entity/volume approval, not presumed present. Enforce relationship ownership and unique provider IDs. Store financial values as integer paise with currency; choose exact decimal arithmetic for rates/quantities, and define rounding before invoice/royalty/calorie-independent calculations.
+- `Property(id,businessId,label,address,status)` — Manager read/write; Tenant read own assigned property; Worker read.
+- `Tenancy(id,propertyId,tenantId,startDate,endDate,rentMinor,dueDay,status)` — Manager read/write; Tenant read own; Worker read. Unique active tenancy per property unless approved.
+- `RentDue(id,tenancyId,period,amountMinor,lateFeeMinor,status,dueDate,reminderStatus)` — Manager read/write/reconcile; Tenant read own; Worker create/update. Unique tenancy + period.
+- `Receipt(id,rentDueId,receiptNumber,amountMinor,paymentReference,paidAt,reconciledBy,status)` — Manager read/create/reconcile; Tenant read own; Worker read. Unique approved payment reference.
+- `MaintenanceRequest(id,tenancyId,category,description,photoKey,status,assignee,history)` — Manager read/write/assign; Tenant read/create own; Worker read.
+- `LeaseDocument(id,tenancyId,fileKey,fileMeta,uploadedBy,createdAt,status)` — Manager read/write/authorize; Tenant read own if permitted; Worker no public access.
+- `AuditEntry(actor,action,resource,timestamp,outcome)` — Manager read; service append. Redact tenant/payment/lease fields.
+
+All entities carry stable IDs, business scope and created/updated timestamps. Money is integer minor units with approved rounding. Foreign keys prevent cross-business/property/tenancy relationships. Lease files are private and referenced by key. Exact constraints/indexes/retention are implemented after RE-01 to RE-05 close.
 
 ## State flow and invariants
+
 `due → reminded → paid_or_overdue → reconciled`
 
-Reject actions that do not apply to the current state; use a version/transaction guard on competing mutations. A failed provider action preserves retryable state and visible failure evidence. Finished/approved financial or contractual outputs are versioned rather than silently overwritten. No public publication or irreversible write is triggered merely by displaying a preview.
+- Scheduled due generation creates `due` once per tenancy + period; a duplicate period does not create another due.
+- Approved reminder event: `due → reminded`; reminder failure leaves `due` and visible retry state.
+- Manual payment recording: `due|reminded → paid_or_overdue`; overdue is derived from due date and approved rule, not a fake payment.
+- Operator reconciliation: `paid_or_overdue → reconciled` with receipt and actor/timestamp; corrections use a reversal/adjustment, not deletion.
+- Lease upload/access is independent of rent state; no lease action marks rent paid or creates an eSign claim.
+
+Reject actions that do not apply to the current state and use version/transaction guards on due/receipt/reconciliation mutations. A failed scheduler/provider action preserves retryable state and visible evidence. No preview or lease view changes rent state.
 
 ## Security and privacy model
-- Default single-business scope. Every resource query checks ownership/membership; role checking alone is insufficient. Explicitly public pages expose only publishable fields.
-- Operator authentication: use one maintained auth mechanism with secure sessions/CSRF protection as applicable. If worker-only, restrict OS/service account and configuration access instead. No phone OTP requirement without a real user need.
-- Store secrets on the server/environment; encrypt long-lived provider tokens and rotate on handover. HTTPS; never ship a service key to browser JavaScript.
-- Validate file type/size and identifiers; sanitize rendered rich text; parameterize DB access; rate-limit public entry points; avoid private-network URL fetching and revalidate redirects/DNS for any URL ingestion.
-- Validate provider webhook signature over the required raw payload; reject stale/replayed events when supported; persist before acknowledging when reliable processing requires it.
-- Use test data before production. Agree retention/deletion, access logs, backup retention and third-party processing consent with the client. Do not put original client screenshots/data in public portfolios.
+
+- Single-business scope with tenant separation. Every property, tenancy, due, receipt, maintenance and lease query checks business and tenant scope; no public routes.
+- Use one maintained auth mechanism with secure sessions. Managers manage all records; tenants access only their own records; worker cannot mark paid/reconcile or publish leases.
+- Validate property/tenancy fields, dates, minor-unit rent/late fees, payment references, maintenance photos and lease PDF type/size; parameterize database access.
+- Store lease PDFs privately with authorized expiring downloads and audit. Do not request/store Aadhaar or identity documents. Record audit entries for dues, receipts, maintenance, lease access and denied attempts.
+- Use synthetic properties/tenants/leases until production approval. Agree retention/backup and document handling before real tenancy data.
 
 ## Product-specific safety / design decisions
-- UPI AutoPay and legal eSign need separate provider approval.
-- Initial MVP uses manual records.
-- Avoid storing Aadhaar data.
 
-These are proposed guardrails, not signed ADRs. Full OpenAPI, database DDL, exhaustive state diagrams and vendor-specific code contracts are intentionally deferred until approved scope/provider access.
+- UPI AutoPay and legal eSign are separate provider/legal approvals and are not included.
+- Initial MVP uses manual records; no payment success is inferred from a reminder or lease.
+- Aadhaar data is not requested or stored.
+- Tenant access is scoped to the tenant's own records and lease.
+
+These decisions are recorded with Status, Context, Decision and Consequences in `ADR.md`.
