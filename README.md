@@ -1,6 +1,6 @@
 # RentEase - Rental Property Manager
 
-- Provisional development budget: **₹26,000** (bounded pilot MVP); within the owner's ₹2,000–₹50,000 range. Tax treatment is unconfirmed.
+- Provisional development budget: **₹33,500** (bounded pilot MVP); within the ₹25,000–₹35,000 project range. Tax treatment is unconfirmed.
 - Intended buyer: Property Manager. This describes a target persona, not a verified customer.
 - Original concept: Rent collection via UPI AutoPay, e-rent agreement, maintenance tickets.
 - This pack narrows the original promise to an affordable pilot. Original stack suggestions are not mandatory architecture decisions.

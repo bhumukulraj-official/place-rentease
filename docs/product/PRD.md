@@ -1,6 +1,6 @@
 # Product requirements — RentEase
 
-Status: approved for build. Budget envelope: ₹26,000.
+Status: approved for build. Budget envelope: ₹33,500.
 
 ## Business problem
 Landlords with 10+ flats chase rent on WhatsApp. The original business claims are supplied assumptions, not independently validated market statistics.

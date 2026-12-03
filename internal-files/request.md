@@ -23,8 +23,8 @@ Rent collection via UPI AutoPay, e-rent agreement, maintenance tickets.
 - **F4:** Upload signed lease PDFs with optional provider sandbox demonstration.
 
 ## Budget the request would carry
-- Proposed: ₹26,000
-- Same amount in paise for `POST /requests`: 2600000
+- Proposed: ₹33,500
+- Same amount in paise for `POST /requests`: 3350000
 - Currency: INR
 - Flexible: no, until a client negotiates
 - Deadline: not set
